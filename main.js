@@ -23,10 +23,7 @@ function requireLogin(req, res, next) {
   next();
 }
 const upload = multer({ storage: multer.memoryStorage() });
-const browser = await puppeteer.launch({
-  headless: true,
-  args: ["--no-sandbox", "--disable-setuid-sandbox"]
-});
+
 
 
 const publicPath = path.join(__dirname, './public');
@@ -184,7 +181,10 @@ html += `</div>
 </html>`;
 
 // Puppeteer
-const browser = await puppeteer.launch({ headless: true });
+const browser = await puppeteer.launch({
+  headless: true,
+  args: ["--no-sandbox", "--disable-setuid-sandbox"]
+});
 const page = await browser.newPage();
 await page.setContent(html, { waitUntil: "networkidle0" });
 const pdfBuffer = await page.pdf({ format: "A4" });
