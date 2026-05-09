@@ -9,13 +9,17 @@ const multer = require("multer");
 const file = require('fs');
 const puppeteer = require("puppeteer");
 
+const MongoStore = require('connect-mongo');
 
 app.use(session({
-  secret: 'your-secret-key',   // change to a strong secret
+  secret: process.env.SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
-  cookie: { secure: false }  
-})); 
+  store: MongoStore.create({
+    mongoUrl: process.env.MONGODB_URI
+  })
+}));
+
 function requireLogin(req, res, next) {
   if (!req.session.user) {
     return res.redirect('/login');  // send back to login
@@ -39,13 +43,6 @@ app.set('view engine', 'ejs');
 
 const dataBase = 'Student';
 const collection = 'studs';
-
-
-app.use(session({
-    secret: 'yourSecretKey',
-    resave: false,
-    saveUninitialized: true
-}));
 
 app.get('/login',(req,res)=>{
     res.render('login');
