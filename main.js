@@ -22,7 +22,12 @@ function requireLogin(req, res, next) {
   }
   next();
 }
-const upload = multer({ dest: "uploads/" });
+const upload = multer({ storage: multer.memoryStorage() });
+const browser = await puppeteer.launch({
+  headless: true,
+  args: ["--no-sandbox", "--disable-setuid-sandbox"]
+});
+
 
 const publicPath = path.join(__dirname, './public');
 const viewsPath = path.join(__dirname, './views');
