@@ -1,3 +1,4 @@
+require('dotenv').config();
 const express = require('express');
 const app = express();
 const path = require('path');
@@ -9,14 +10,16 @@ const multer = require("multer");
 const file = require('fs');
 const puppeteer = require("puppeteer");
 
-const MongoStore = require('connect-mongo');
+
+const MongoStore = require("connect-mongo");
 
 app.use(session({
-  secret: process.env.SESSION_SECRET,
+  secret: process.env.SESSION_SECRET || "your-secret-key",
   resave: false,
   saveUninitialized: false,
   store: MongoStore.create({
-    mongoUrl: process.env.MONGODB_URI
+    mongoUrl: process.env.MONGODB_URI,   // must be set in Render/your env
+    ttl: 14 * 24 * 60 * 60               // session lifetime (14 days)
   })
 }));
 
@@ -26,9 +29,7 @@ function requireLogin(req, res, next) {
   }
   next();
 }
-const upload = multer({ storage: multer.memoryStorage() });
-
-
+const upload = multer({ dest: "uploads/" });
 
 const publicPath = path.join(__dirname, './public');
 const viewsPath = path.join(__dirname, './views');
@@ -43,6 +44,8 @@ app.set('view engine', 'ejs');
 
 const dataBase = 'Student';
 const collection = 'studs';
+
+
 
 app.get('/login',(req,res)=>{
     res.render('login');
@@ -64,7 +67,7 @@ app.get('/image-view',requireLogin, async (req, res) => {
 
 app.get("/pdf",requireLogin, async (req, res) => {
     // Example student data
-    const data = await Studdata.findOne({ 'email': email });
+    const data = await Studdata.findOne({ 'email':req.session.object });
     
     
     // Build HTML manually
@@ -75,8 +78,6 @@ app.get("/pdf",requireLogin, async (req, res) => {
     <head>
     <meta charset="UTF-8">
     <title>Bus Pass</title>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari&display=swap" rel="stylesheet">
-    <link href="/output.css" rel="stylesheet">
     <style>
         *{
             padding: 0;
@@ -178,10 +179,7 @@ html += `</div>
 </html>`;
 
 // Puppeteer
-const browser = await puppeteer.launch({
-  headless: true,
-  args: ["--no-sandbox", "--disable-setuid-sandbox"]
-});
+const browser = await puppeteer.launch({ headless: true });
 const page = await browser.newPage();
 await page.setContent(html, { waitUntil: "networkidle0" });
 const pdfBuffer = await page.pdf({ format: "A4" });
@@ -198,21 +196,20 @@ app.get('/tabular',requireLogin, async (req, res) => {
     res.render('tableView');
 })
 app.get('/table-view',requireLogin, async (req, res) => {
-    let data = await Studdata.findOne({ "email": email });
+    let data = await Studdata.findOne({ "email": req.session.object });
     res.json({ 'data': data['data'] });
 })
 
 app.get('/csv',requireLogin, async (req, res) => {
     try {
-        let data = await Studdata.find({'email':email}).lean();
+        let data = await Studdata.find({'email':req.session.object}).lean();
         data = await data[0]["data"];
-        console.log(data);
         const fields = ["name", "parent", "class", "from", "to", "fee"];
         const parser = new Parser({ fields });
         const csv = parser.parse(data);
-        const filePath = 'output.csv';
-        file.writeFileSync(filePath, csv);
-        res.download('output.csv');
+        res.setHeader('Content-Type','text/csv');
+        res.setHeader('Content-Disposition','attachment;filename=student');
+        return res.status(200).send(csv);
     }
     catch (e) {
         console.log(e);
@@ -249,7 +246,6 @@ app.get('/default',(req,res)=>{
 })
 
 app.post('/delete-item',requireLogin, async (req, res) => {
-    console.log(req.body);
     for (let i of req.body.array) {
         await Studdata.updateOne(
             { "email": email },
@@ -260,12 +256,10 @@ app.post('/delete-item',requireLogin, async (req, res) => {
 app.post('/update-item',requireLogin, async (req, res) => {
 
     try {
-        console.log(req.body);
         const id = req.body['id'];
         const change = req.body;
         delete req.body['id'];
         for (let i of id) {
-            console.log(i);
             await Studdata.updateOne(
                 { 'email':email,'data.id': parseInt(i) },
                 {
@@ -357,7 +351,6 @@ app.post('/update',requireLogin, async (req, res) => {
     req.session.object = {};
     let parameter = "";
     for (let i in req.body) {
-        console.log(req.body[i]);
         if (req.body[i] != "") {
             parameter = i;
         }
@@ -446,7 +439,6 @@ app.post('/insert',requireLogin, upload.single("photo"), async (req, res) => {
     if (!req.file) {
         return res.status(400).send("No file uploaded");
     }
-    console.log(req.file.path); // safe now
 
     const result = await Studdata.findOne({ "email": email });
     const to = result["to"];
@@ -501,8 +493,5 @@ app.get("/logout", (req, res) => {
     res.redirect("/login");
   });
 });
-app.listen(3000, () => {
-    console.log(publicPath);
-    console.log(viewsPath);
-    console.log('connected succesfully');
-})
+// Remove app.listen and add this:
+module.exports = app;
